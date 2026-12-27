@@ -62,28 +62,49 @@ async function extractPhotoPDF(file){
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,found={};
  for(let pn=1;pn<=pdf.numPages;pn++){
-  const page=await pdf.getPage(pn),viewport=page.getViewport({scale:2}),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  const page=await pdf.getPage(pn),scale=1.5,viewport=page.getViewport({scale}),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
   canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
   await page.render({canvasContext:ctx,viewport}).promise;
-  const tc=await page.getTextContent(),cells=[];
+  const tc=await page.getTextContent(),lines=[];
   for(const it of tc.items){
    if(!it.str||!it.str.trim())continue;
-   const x=it.transform[4]+(it.width||0)/2,y=it.transform[5];
-   const col=Math.max(0,Math.min(5,Math.round((x/page.view[2]-0.095)/0.145)));
-   let cell=cells.find(c=>c.col===col&&Math.abs(c.y-y)<16);
-   if(!cell){cell={col,y,parts:[],x};cells.push(cell)}
-   cell.parts.push(it.str.trim());cell.x=(cell.x+x)/2;
+   const x=it.transform[4]+(it.width||0)/2;
+   const y=viewport.height-it.transform[5]*scale;
+   let line=lines.find(l=>Math.abs(l.y-y)<3.5);
+   if(!line){line={y,items:[]};lines.push(line)}
+   line.items.push({x,text:it.str.trim()});
   }
-  for(const c of cells){
-   const name=c.parts.join(' ').replace(/\\s+/g,' ').trim(),key=normalizePersonName(name);
-   if(key.length<5||/lista de membros|membros|caruaru|divinopolis|indianopolis|associacao pernambucana/i.test(key))continue;
-   const vp=viewport.convertToViewportPoint(c.x,c.y),scale=viewport.width/page.view[2];
-   const w=48*scale,h=47*scale,x=vp[0]-w/2,y=vp[1]-57*scale;
-   const sx=Math.max(0,Math.round(x)),sy=Math.max(0,Math.round(y)),sw=Math.min(Math.round(w),canvas.width-sx),sh=Math.min(Math.round(h),canvas.height-sy);
-   if(sw<10||sh<10)continue;
-   const crop=document.createElement('canvas');crop.width=sw;crop.height=sh;crop.getContext('2d').drawImage(canvas,sx,sy,sw,sh,0,0,sw,sh);
-   const data=crop.toDataURL('image/jpeg',0.82);
-   if(!found[key])found[key]=data;
+  lines.sort((a,b)=>a.y-b.y);
+  const cols=Array.from({length:6},()=>[]);
+  for(const line of lines){
+   const textByCol=Array.from({length:6},()=>[]);
+   for(const it of line.items){
+    const col=Math.max(0,Math.min(5,Math.round((it.x/viewport.width-0.104)/0.143)));
+    textByCol[col].push(it.text);
+   }
+   textByCol.forEach((parts,col)=>{const text=parts.join(' ').replace(/\\s+/g,' ').trim();if(text)cols[col].push({y:line.y,text})});
+  }
+  for(let col=0;col<6;col++){
+   const entries=cols[col];
+   for(let i=0;i<entries.length;i++){
+    const first=entries[i];
+    let name=first.text;
+    if(i+1<entries.length&&entries[i+1].y-first.y>=8&&entries[i+1].y-first.y<=22){
+     name+=' '+entries[i+1].text;i++;
+    }
+    name=name.replace(/\\s+/g,' ').trim();
+    const key=normalizePersonName(name);
+    if(key.length<5||/lista de membros|membros|caruaru|divinopolis|indianopolis|associacao pernambucana/i.test(key))continue;
+    // No PDF fornecido, cada retrato tem aproximadamente 46 x 61 pontos
+    // e termina poucos pontos antes da primeira linha do nome.
+    const photoW=46*scale,photoH=62*scale,centerX=first.items.reduce((sum,it)=>sum+it.x,0)/first.items.length;
+    const x=Math.round(centerX-photoW/2),y=Math.round(first.y-74*scale);
+    const sx=Math.max(0,x),sy=Math.max(0,y),sw=Math.min(Math.round(photoW),canvas.width-sx),sh=Math.min(Math.round(photoH),canvas.height-sy);
+    if(sw<20||sh<20)continue;
+    const crop=document.createElement('canvas');crop.width=sw;crop.height=sh;
+    crop.getContext('2d').drawImage(canvas,sx,sy,sw,sh,0,0,sw,sh);
+    found[key]=crop.toDataURL('image/jpeg',0.84);
+   }
   }
  }
  return found;
@@ -191,7 +212,7 @@ $('saveMessageBtn').addEventListener('click',async()=>{
 $('editMessageBtn').addEventListener('click',()=>{setMessageEditing(true);$('birthdayMessage').focus();$('messageStatus').textContent='Edite a mensagem e clique em Salvar.';$('messageStatus').className='status';$('messageStatus').classList.remove('hidden')});
 $('pdfFile').addEventListener('change',()=>{$('importBtn').disabled=!$('pdfFile').files.length;pendingPeople=null;$('confirmArea').classList.add('hidden');$('importStatus').classList.add('hidden')});
 $('photoPdfFile').addEventListener('change',()=>{$('photoImportBtn').disabled=!$('photoPdfFile').files.length;$('photoStatus').classList.add('hidden')});
-$('photoImportBtn').addEventListener('click',async()=>{const file=$('photoPdfFile').files[0];if(!file)return;$('photoImportBtn').disabled=true;const el=$('photoStatus');el.textContent='Extraindo fotografias e nomes. Aguarde…';el.className='status';el.classList.remove('hidden');try{pendingPhotos=await extractPhotoPDF(file);const count=Object.keys(pendingPhotos).length;if(!count)throw new Error('Não foi possível identificar fotografias e nomes neste PDF.');const merged={...photoStore,...pendingPhotos};await dbSet('photos',merged);photoStore=merged;render();el.textContent=count+' fotografias foram extraídas e armazenadas neste dispositivo. As associações serão exibidas quando o nome corresponder ao cadastro.';el.className='status ok';$('photoPdfFile').value=''}catch(e){el.textContent=e.message||'Erro ao processar o PDF de fotografias.';el.className='status error'}finally{$('photoImportBtn').disabled=false}});
+$('photoImportBtn').addEventListener('click',async()=>{const file=$('photoPdfFile').files[0];if(!file)return;$('photoImportBtn').disabled=true;const el=$('photoStatus');el.textContent='Extraindo fotografias e nomes. Aguarde…';el.className='status';el.classList.remove('hidden');try{pendingPhotos=await extractPhotoPDF(file);const count=Object.keys(pendingPhotos).length;if(!count)throw new Error('Não foi possível identificar fotografias e nomes neste PDF.');await dbSet('photos',pendingPhotos);photoStore=pendingPhotos;render();el.textContent=count+' fotografias foram extraídas e armazenadas neste dispositivo. As associações serão exibidas quando o nome corresponder ao cadastro.';el.className='status ok';$('photoPdfFile').value=''}catch(e){el.textContent=e.message||'Erro ao processar o PDF de fotografias.';el.className='status error'}finally{$('photoImportBtn').disabled=false}});
 $('list').addEventListener('click',e=>{const b=e.target.closest('[data-photo-key]');if(!b)return;const src=photoStore[b.dataset.photoKey];if(!src)return;$('photoModalTitle').textContent=b.dataset.photoName;$('photoModalImage').src=src;$('photoModal').hidden=false});
 $('closePhotoModal').addEventListener('click',()=>{$('photoModal').hidden=true;$('photoModalImage').src=''});
 $('photoModal').addEventListener('click',e=>{if(e.target.id==='photoModal'){$('photoModal').hidden=true;$('photoModalImage').src=''}});
