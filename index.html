@@ -51,7 +51,7 @@ function waLink(p){
  const n=normalizeBrazilianMobile(p.whatsapp||p.cellular||p.phone);
  if(!n)return '';
  const body=savedBirthdayMessage.trim()||'Feliz aniversário! Que Deus abençoe sua vida neste novo ciclo.';
- const msg=`Olá, ${p.name}! ${body}`;
+ const msg=`Olá, ${p.name}!\n${body}`;
  return `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}">Abrir WhatsApp ↗</a>`;
 }
 function contactLine(p){const raw=String(p.cellular||p.phone||'').trim();if(!raw)return '<div class="meta">Contato não cadastrado no PDF</div>';return `<div class="contact-line"><span>Contato: ${esc(raw)}</span><button class="copy-btn" type="button" data-copy="${esc(raw)}">Copiar</button></div>`}
