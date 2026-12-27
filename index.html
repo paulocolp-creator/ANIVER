@@ -68,7 +68,7 @@ async function extractPhotoPDF(file){
   const tc=await page.getTextContent(),lines=[];
   for(const it of tc.items){
    if(!it.str||!it.str.trim())continue;
-   const x=it.transform[4]+(it.width||0)/2;
+   const x=(it.transform[4]+(it.width||0)/2)*scale;
    const y=viewport.height-it.transform[5]*scale;
    let line=lines.find(l=>Math.abs(l.y-y)<3.5);
    if(!line){line={y,items:[]};lines.push(line)}
@@ -97,8 +97,8 @@ async function extractPhotoPDF(file){
     if(key.length<5||/lista de membros|membros|caruaru|divinopolis|indianopolis|associacao pernambucana/i.test(key))continue;
     // No PDF fornecido, cada retrato tem aproximadamente 46 x 61 pontos
     // e termina poucos pontos antes da primeira linha do nome.
-    const photoW=46*scale,photoH=62*scale,centerX=viewport.width*(0.104+col*0.143);
-    const x=Math.round(centerX-photoW/2),y=Math.round(first.y-74*scale);
+    const photoW=45.5*scale,photoH=60.2*scale,centerX=viewport.width*(0.104+col*0.143);
+    const x=Math.round(centerX-photoW/2),y=Math.round(first.y-62.8*scale);
     const sx=Math.max(0,x),sy=Math.max(0,y),sw=Math.min(Math.round(photoW),canvas.width-sx),sh=Math.min(Math.round(photoH),canvas.height-sy);
     if(sw<20||sh<20)continue;
     const crop=document.createElement('canvas');crop.width=sw;crop.height=sh;
