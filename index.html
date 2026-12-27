@@ -56,11 +56,90 @@ function waLink(p){
 }
 function contactLine(p){const raw=String(p.cellular||p.phone||'').trim();if(!raw)return '<div class="meta">Contato não cadastrado no PDF</div>';return `<div class="contact-line"><span>Contato: ${esc(raw)}</span><button class="copy-btn" type="button" data-copy="${esc(raw)}">Copiar</button></div>`}
 function formatToday(){const d=new Date();return new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}).format(d)}
-function show(list,title,searchMode=false){$('listTitle').textContent=title;$('list').innerHTML='';if(!list.length){$('list').innerHTML='<div class="empty">Nenhum aniversariante encontrado.</div>';return}for(const p of list){const d=document.createElement('div');d.className='person';if(searchMode){d.innerHTML=`<b>${esc(p.name)}</b><div class="meta">Aniversário: ${esc(p.date)}</div>${contactLine(p)}${waLink(p)||'<span class="muted">WhatsApp não cadastrado no PDF</span>'}`}else{d.innerHTML=`<b>${esc(p.name)}</b><div class="meta">🎂 ${esc(p.date)}</div>${contactLine(p)}${waLink(p)||'<span class="muted">WhatsApp não cadastrado no PDF</span>'}`} $('list').appendChild(d)}}
+function show(list,title,searchMode=false){
+ $('listTitle').textContent=title;$('list').innerHTML='';
+ if(!list.length){$('list').innerHTML='<div class="empty">Nenhum aniversariante encontrado.</div>';return}
+ const renderPerson=p=>{
+  const d=document.createElement('div');d.className='person';
+  d.innerHTML=searchMode
+   ?`<b>${esc(p.name)}</b><div class="meta">Aniversário: ${esc(p.date)}</div>${contactLine(p)}${waLink(p)||'<span class="muted">WhatsApp não cadastrado no PDF</span>'}`
+   :`<b>${esc(p.name)}</b><div class="meta">🎂 ${esc(p.date)}</div>${contactLine(p)}${waLink(p)||'<span class="muted">WhatsApp não cadastrado no PDF</span>'}`;
+  return d;
+ };
+ const hasChurches=!searchMode&&list.some(p=>String(p.church||'').trim());
+ if(hasChurches){
+  const groups=new Map();
+  for(const p of list){const church=String(p.church||'').trim()||'Igreja não identificada';if(!groups.has(church))groups.set(church,[]);groups.get(church).push(p)}
+  for(const [church,people] of groups){
+   const heading=document.createElement('h3');heading.textContent=church;
+   heading.style.cssText='margin:18px 0 4px;padding:0 0 8px;border-bottom:1px solid var(--line);font-size:16px;color:var(--green)';
+   $('list').appendChild(heading);
+   people.forEach(p=>$('list').appendChild(renderPerson(p)));
+  }
+ }else list.forEach(p=>$('list').appendChild(renderPerson(p)));
+}
 function render(searchRequested=false){if(!currentPeople.length){$('total').textContent='0';$('todayCount').textContent='0';$('countCaption').textContent='aniversariantes neste dia';$('listTitle').textContent='ANIVERSARIANTES DE HOJE';$('list').innerHTML='<div class="empty">Nenhuma lista cadastrada neste dispositivo. Use a opção Gerenciar lista para importar o PDF.</div>';return}const value=$('day').value||todayISO(),dm=value.slice(8,10)+'/'+value.slice(5,7),q=$('search').value.trim().toLocaleLowerCase('pt-BR');const dateList=currentPeople.filter(p=>p.date===dm);$('todayBtn').classList.toggle('hidden',!(searchRequested&&q));if(searchRequested&&q){const list=currentPeople.filter(p=>p.name.toLocaleLowerCase('pt-BR').includes(q)).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));$('todayCount').textContent=list.length;$('countCaption').textContent='aniversariantes encontrados';show(list,'Resultado da pesquisa',true)}else{$('todayCount').textContent=dateList.length;$('countCaption').textContent='aniversariantes neste dia';show(dateList,value===todayISO()?'Aniversariantes de hoje':'Aniversariantes de '+dm)}$('total').textContent=currentPeople.length}
 function status(msg,type=''){const e=$('importStatus');e.textContent=msg;e.className='status'+(type?' '+type:'');e.classList.remove('hidden')}
 function parseDateToken(t){return /^\d{2}\/\d{2}$/.test(t)}
-async function extractPDF(file){if(!window.pdfjsLib)throw new Error('Não foi possível carregar o leitor de PDF. Conecte-se à internet e recarregue o sistema para realizar a importação.');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';const bytes=await file.arrayBuffer();const pdf=await pdfjsLib.getDocument({data:bytes}).promise;const out=[];for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){const page=await pdf.getPage(pageNo),content=await page.getTextContent(),rows=[];for(const item of content.items){if(!item.str||!item.str.trim())continue;const x=item.transform[4],y=item.transform[5];let row=rows.find(r=>Math.abs(r.y-y)<2.5);if(!row){row={y,items:[]};rows.push(row)}row.items.push({x,text:item.str.trim()})}rows.sort((a,b)=>b.y-a.y);let last=null;for(const row of rows){row.items.sort((a,b)=>a.x-b.x);const dateItem=row.items.find(i=>i.x<56&&parseDateToken(i.text));if(dateItem){const name=row.items.filter(i=>i.x>=55&&i.x<230).map(i=>i.text).join(' ').replace(/\s+/g,' ').trim();if(!name)continue;const phone=row.items.filter(i=>i.x>=225&&i.x<315).map(i=>i.text).join(' ').trim();const cellular=row.items.filter(i=>i.x>=315&&i.x<405).map(i=>i.text).join(' ').trim();const email=row.items.filter(i=>i.x>=405).map(i=>i.text).join(' ').trim();last={date:dateItem.text,name,phone,cellular,email,whatsapp:cellular};out.push(last)}else if(last){const extras=row.items.filter(i=>i.x>=225);if(extras.length){const phone=extras.filter(i=>i.x<315).map(i=>i.text).join(' ').trim();const cell=extras.filter(i=>i.x>=315&&i.x<405).map(i=>i.text).join(' ').trim();const email=extras.filter(i=>i.x>=405).map(i=>i.text).join(' ').trim();if(phone&&!last.phone)last.phone=phone;if(cell&&!last.cellular)last.cellular=cell;if(email&&!last.email)last.email=email;last.whatsapp=last.cellular}}}}return out}
+async function extractPDF(file){
+ if(!window.pdfjsLib)throw new Error('Não foi possível carregar o leitor de PDF. Conecte-se à internet e recarregue o sistema para realizar a importação.');
+ pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ const bytes=await file.arrayBuffer(),pdf=await pdfjsLib.getDocument({data:bytes}).promise,out=[];
+ let currentChurch='';
+ for(let pageNo=1;pageNo<=pdf.numPages;pageNo++){
+  const page=await pdf.getPage(pageNo),content=await page.getTextContent(),rows=[];
+  for(const item of content.items){
+   if(!item.str||!item.str.trim())continue;
+   const x=item.transform[4],y=item.transform[5];
+   let row=rows.find(r=>Math.abs(r.y-y)<2.5);
+   if(!row){row={y,items:[]};rows.push(row)}
+   row.items.push({x,text:item.str.trim()});
+  }
+  rows.sort((a,b)=>b.y-a.y);
+  for(let ri=0;ri<rows.length;ri++){
+   const row=rows[ri];row.items.sort((a,b)=>a.x-b.x);
+   const rowText=row.items.map(i=>i.text).join(' ').replace(/\\s+/g,' ').trim();
+   const isTableHeader=/\\bDia\\b/i.test(rowText)&&/Membro/i.test(rowText);
+   if(isTableHeader){
+    // O nome da igreja é o título isolado imediatamente acima do cabeçalho da tabela.
+    for(let back=ri-1;back>=Math.max(0,ri-2);back--){
+     const candidate=rows[back].items.slice().sort((a,b)=>a.x-b.x);
+     const text=candidate.map(i=>i.text).join(' ').replace(/\\s+/g,' ').trim();
+     const x=candidate.length?candidate[0].x:999;
+     if(candidate.length&&candidate.length<=3&&x<240&&text.length<=60&&
+       !/Lista de Aniversariantes|Missão|Membros|Dia|Membro|Telefone|Celular|E-mail/i.test(text)){
+      currentChurch=text;break;
+     }
+    }
+    continue;
+   }
+   const dateItem=row.items.find(i=>i.x<56&&parseDateToken(i.text));
+   if(dateItem){
+    const name=row.items.filter(i=>i.x>=55&&i.x<230).map(i=>i.text).join(' ').replace(/\\s+/g,' ').trim();
+    if(!name)continue;
+    const phone=row.items.filter(i=>i.x>=225&&i.x<315).map(i=>i.text).join(' ').trim();
+    const cellular=row.items.filter(i=>i.x>=315&&i.x<405).map(i=>i.text).join(' ').trim();
+    const email=row.items.filter(i=>i.x>=405).map(i=>i.text).join(' ').trim();
+    out.push({date:dateItem.text,name,phone,cellular,email,whatsapp:cellular,church:currentChurch});
+   }else{
+    const last=out[out.length-1];
+    if(last&&last.church===currentChurch){
+     const extras=row.items.filter(i=>i.x>=225);
+     if(extras.length){
+      const phone=extras.filter(i=>i.x<315).map(i=>i.text).join(' ').trim();
+      const cell=extras.filter(i=>i.x>=315&&i.x<405).map(i=>i.text).join(' ').trim();
+      const email=extras.filter(i=>i.x>=405).map(i=>i.text).join(' ').trim();
+      if(phone&&!last.phone)last.phone=phone;
+      if(cell&&!last.cellular)last.cellular=cell;
+      if(email&&!last.email)last.email=email;
+      last.whatsapp=last.cellular;
+     }
+    }
+   }
+  }
+ }
+ return out;
+}
 function setMessageEditing(editing){
  $('birthdayMessage').readOnly=!editing;
  $('saveMessageBtn').disabled=!editing;
