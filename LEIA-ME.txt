@@ -1,0 +1,28 @@
+# ANIVER — publicação no GitHub Pages
+
+## Arquivos
+- `index.html`: sistema ANIVER.
+- `manifest.json`: identificação e instalação como aplicativo.
+- `service-worker.js`: cache do aplicativo e suporte offline básico.
+- `icons/`: ícones do aplicativo.
+
+## Publicar
+1. Crie no GitHub um repositório público chamado `ANIVER`.
+2. Envie o conteúdo desta pasta para a raiz do repositório (não envie a pasta compactada).
+3. No repositório, abra **Settings → Pages**.
+4. Em **Build and deployment**, escolha **Deploy from a branch**.
+5. Selecione a branch `main` e a pasta `/ (root)`, depois clique em **Save**.
+6. Aguarde a publicação. O endereço será `https://SEU-USUARIO.github.io/ANIVER/`.
+
+## Instalar
+- Android: abra o endereço no Chrome e use **Instalar aplicativo** ou **Adicionar à tela inicial**.
+- iPhone: abra no Safari, toque em **Compartilhar** e depois **Adicionar à Tela de Início**.
+
+## Atualizar
+Envie os arquivos atualizados ao mesmo repositório, mantendo os mesmos nomes e caminhos. O endereço permanece igual.
+O armazenamento da lista de cada usuário fica no IndexedDB do navegador e não deve ser apagado ao atualizar os arquivos.
+
+## Observações
+- A leitura de PDF usa PDF.js do CDNJS. Após o primeiro carregamento com internet, o Service Worker tenta manter a biblioteca em cache para uso posterior offline.
+- A primeira visita e o primeiro registro do Service Worker exigem conexão.
+- Não remova nem altere os nomes `index.html`, `manifest.json`, `service-worker.js` e a pasta `icons` sem atualizar as referências.
