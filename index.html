@@ -99,16 +99,25 @@ async function extractPDF(file){
   for(let ri=0;ri<rows.length;ri++){
    const row=rows[ri];row.items.sort((a,b)=>a.x-b.x);
    const rowText=row.items.map(i=>i.text).join(' ').replace(/\\s+/g,' ').trim();
+   // Neste modelo, o nome da igreja aparece à esquerda de "Membros"
+   // na linha de identificação da seção.
+   const membersIndex=row.items.findIndex(i=>/^Membros?$/i.test(i.text));
+   if(membersIndex>0){
+    const churchLabel=row.items.slice(0,membersIndex).map(i=>i.text).join(' ').replace(/\\s+/g,' ').trim();
+    if(churchLabel&&churchLabel.length<=70&&!/Lista de Aniversariantes|Missão/i.test(churchLabel))currentChurch=churchLabel;
+   }
    const isTableHeader=/\\bDia\\b/i.test(rowText)&&/Membro/i.test(rowText);
    if(isTableHeader){
-    // O nome da igreja é o título isolado imediatamente acima do cabeçalho da tabela.
-    for(let back=ri-1;back>=Math.max(0,ri-2);back--){
-     const candidate=rows[back].items.slice().sort((a,b)=>a.x-b.x);
-     const text=candidate.map(i=>i.text).join(' ').replace(/\\s+/g,' ').trim();
-     const x=candidate.length?candidate[0].x:999;
-     if(candidate.length&&candidate.length<=3&&x<240&&text.length<=60&&
+    // Compatibilidade com PDFs em que o nome da igreja aparece em linha separada.
+    if(!currentChurch){
+     for(let back=ri-1;back>=Math.max(0,ri-3);back--){
+      const candidate=rows[back].items.slice().sort((a,b)=>a.x-b.x);
+      const text=candidate.map(i=>i.text).join(' ').replace(/\\s+/g,' ').trim();
+      const x=candidate.length?candidate[0].x:999;
+      if(candidate.length&&candidate.length<=2&&x<240&&text.length<=60&&
        !/Lista de Aniversariantes|Missão|Membros|Dia|Membro|Telefone|Celular|E-mail/i.test(text)){
-      currentChurch=text;break;
+       currentChurch=text;break;
+      }
      }
     }
     continue;
