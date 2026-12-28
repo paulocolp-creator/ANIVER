@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aniver-app-v8';
+const CACHE_NAME = 'aniver-app-v9';
 const APP_SHELL = [
   './index.html',
   './manifest.json',
