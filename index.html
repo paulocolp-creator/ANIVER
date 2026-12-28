@@ -50,7 +50,7 @@ function inferDominantDDD(people){
    const n=numberWithDDD(value);
    if(n.length===10||n.length===11){
     const ddd=n.slice(0,2);
-    if(/^\\d{2}$/.test(ddd))counts[ddd]=(counts[ddd]||0)+1;
+    if(/^\d{2}$/.test(ddd))counts[ddd]=(counts[ddd]||0)+1;
    }
   }
  }
@@ -67,7 +67,14 @@ function normalizeBrazilianMobile(value){
  return '55'+n;
 }
 function waLink(p){
- const n=normalizeBrazilianMobile(p.whatsapp||p.cellular||p.phone);
+ // Tenta cada campo individualmente: um campo inválido não impede
+ // o uso de outro telefone válido do mesmo registro.
+ const candidates=[p.whatsapp,p.cellular,p.phone];
+ let n='';
+ for(const value of candidates){
+  const candidate=normalizeBrazilianMobile(value);
+  if(candidate){n=candidate;break}
+ }
  if(!n)return '';
  const body=savedBirthdayMessage.trim()||'Feliz aniversário! Que Deus abençoe sua vida neste novo ciclo.';
  const msg=`Olá, ${p.name}!\n${body}`;
