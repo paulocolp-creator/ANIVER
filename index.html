@@ -46,8 +46,13 @@ function numberWithDDD(value){
 function inferDominantDDD(people){
  const counts={};
  for(const p of people||[]){
-  const n=numberWithDDD(p.whatsapp||p.cellular||p.phone);
-  if(n.length===10||n.length===11){const ddd=n.slice(0,2);if(/^\\d{2}$/.test(ddd))counts[ddd]=(counts[ddd]||0)+1}
+  for(const value of [p.whatsapp,p.cellular,p.phone]){
+   const n=numberWithDDD(value);
+   if(n.length===10||n.length===11){
+    const ddd=n.slice(0,2);
+    if(/^\\d{2}$/.test(ddd))counts[ddd]=(counts[ddd]||0)+1;
+   }
+  }
  }
  let best='',max=0;
  for(const [ddd,count] of Object.entries(counts)){if(count>max){best=ddd;max=count}}
