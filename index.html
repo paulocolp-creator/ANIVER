@@ -41,6 +41,8 @@ function cleanDigits(s){return String(s||'').replace(/\D/g,'')}
 function numberWithDDD(value){
  let n=cleanDigits(value);
  if(n.startsWith('55')&&(n.length===12||n.length===13)) n=n.slice(2);
+ // Remove prefixo de discagem nacional (0) quando vier antes do DDD.
+ if(n.length===12&&n.startsWith('0'))n=n.slice(1);
  return n;
 }
 function inferDominantDDD(people){
@@ -69,7 +71,8 @@ function normalizeBrazilianMobile(value){
 function waLink(p){
  // Tenta cada campo individualmente: um campo inválido não impede
  // o uso de outro telefone válido do mesmo registro.
- const candidates=[p.whatsapp,p.cellular,p.phone];
+ // WhatsApp deve usar somente a coluna Celular. Telefone fixo nunca é usado.
+ const candidates=[p.cellular,p.whatsapp];
  let n='';
  for(const value of candidates){
   const candidate=normalizeBrazilianMobile(value);
