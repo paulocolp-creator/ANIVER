@@ -38,52 +38,14 @@ async function dbSet(key,value){const db=await openDB();return new Promise((reso
 function todayISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function cleanDigits(s){return String(s||'').replace(/\D/g,'')}
-function numberWithDDD(value){
- let n=cleanDigits(value);
- if(n.startsWith('55')&&(n.length===12||n.length===13)) n=n.slice(2);
- // Remove prefixo de discagem nacional (0) quando vier antes do DDD.
- if(n.length===12&&n.startsWith('0'))n=n.slice(1);
- return n;
-}
-function inferDominantDDD(people){
- const counts={};
- for(const p of people||[]){
-  for(const value of [p.whatsapp,p.cellular,p.phone]){
-   const n=numberWithDDD(value);
-   if(n.length===10||n.length===11){
-    const ddd=n.slice(0,2);
-    if(/^\d{2}$/.test(ddd))counts[ddd]=(counts[ddd]||0)+1;
-   }
-  }
- }
- let best='',max=0;
- for(const [ddd,count] of Object.entries(counts)){if(count>max){best=ddd;max=count}}
- return best;
-}
-function normalizeBrazilianMobile(value){
- let n=numberWithDDD(value);
- if(n.length===8){if(!dominantDDD)return '';n=dominantDDD+'9'+n}
- else if(n.length===9){if(!dominantDDD)return '';n=dominantDDD+n}
- else if(n.length===10)n=n.slice(0,2)+'9'+n.slice(2);
- if(n.length!==11)return '';
- return '55'+n;
-}
-function waLink(p){
- // Tenta cada campo individualmente: um campo inválido não impede
- // o uso de outro telefone válido do mesmo registro.
- // WhatsApp deve usar somente a coluna Celular. Telefone fixo nunca é usado.
- const candidates=[p.cellular,p.whatsapp];
- let n='';
- for(const value of candidates){
-  const candidate=normalizeBrazilianMobile(value);
-  if(candidate){n=candidate;break}
- }
- if(!n)return '';
- const body=savedBirthdayMessage.trim()||'Feliz aniversário! Que Deus abençoe sua vida neste novo ciclo.';
- const msg=`Olá, ${p.name}!\n${body}`;
- return `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}">Abrir WhatsApp ↗</a>`;
-}
-function contactLine(p){const raw=String(p.cellular||p.phone||p.whatsapp||'').trim();if(!raw)return '<div class="meta">Contato não cadastrado no PDF</div>';const digits=numberWithDDD(raw);const dddAdded=(digits.length===8||digits.length===9)&&!!dominantDDD;return `<div class="contact-line"><span>Contato: ${esc(raw)}${dddAdded?'*':''}</span><button class="copy-btn" type="button" data-copy="${esc(raw)}">Copiar</button></div>${dddAdded?'<small class="ddd-note">* DDD adicionado</small>':''}`}
+function numberWithDDD(value){let n=cleanDigits(value);if(n.startsWith('55')&&(n.length===12||n.length===13))n=n.slice(2);if(n.length===12&&n.startsWith('0'))n=n.slice(1);return n;}
+function mobileSubscriberStart(n){if(n.length===9)return n.startsWith('9');if(n.length===8)return /^[6-9]/.test(n);return false;}
+function mobileInfo(value){const n=numberWithDDD(value);if(n.length===8||n.length===9)return mobileSubscriberStart(n)?{digits:n,hasDDD:false}:null;if(n.length===10||n.length===11){const local=n.slice(2);return mobileSubscriberStart(local)?{digits:n,hasDDD:true,ddd:n.slice(0,2)}:null;}return null;}
+function findMobile(p){for(const field of ['cellular','phone','whatsapp']){const raw=String(p[field]||'').trim();if(!raw)continue;const info=mobileInfo(raw);if(info)return {raw,info,field};}return null;}
+function inferDominantDDD(people){const counts={};for(const p of people||[]){const found=findMobile(p);if(found&&found.info.hasDDD){const ddd=found.info.ddd;counts[ddd]=(counts[ddd]||0)+1;}}let best='',max=0;for(const [ddd,count] of Object.entries(counts)){if(count>max){best=ddd;max=count;}}return best;}
+function normalizedMobile(value){const info=mobileInfo(value);if(!info)return null;let n=info.digits,dddAdded=false,ninthAdded=false;if(!info.hasDDD){if(!dominantDDD)return null;n=dominantDDD+n;dddAdded=true;}if(n.length===10){n=n.slice(0,2)+'9'+n.slice(2);ninthAdded=true;}if(n.length!==11||!/^\d{2}9\d{8}$/.test(n))return null;return {national:n,international:'55'+n,dddAdded,ninthAdded};}
+function waLink(p){const found=findMobile(p);if(!found)return '';const normalized=normalizedMobile(found.raw);if(!normalized)return '';const body=savedBirthdayMessage.trim()||'Feliz aniversário! Que Deus abençoe sua vida neste novo ciclo.';const msg='Olá, '+p.name+'!\n'+body;return '<a class="wa" target="_blank" rel="noopener" href="https://wa.me/'+normalized.international+'?text='+encodeURIComponent(msg)+'">Abrir WhatsApp ↗</a>';}
+function contactLine(p){const found=findMobile(p);if(found){const normalized=normalizedMobile(found.raw);if(normalized){const marked=normalized.dddAdded||normalized.ninthAdded;const notes=[normalized.dddAdded?'DDD adicionado':'',normalized.ninthAdded?'9º dígito adicionado':''].filter(Boolean).join(' · ');return '<div class="contact-line"><span>Contato: '+esc(normalized.national)+(marked?'*':'')+'</span><button class="copy-btn" type="button" data-copy="'+esc(normalized.national)+'">Copiar</button></div>'+(marked?'<small class="ddd-note">* '+esc(notes)+'</small>':'');}}const raw=String(p.cellular||p.phone||p.whatsapp||'').trim();if(!raw)return '<div class="meta">Contato não cadastrado no PDF</div>';return '<div class="contact-line"><span>Contato: '+esc(raw)+'</span><button class="copy-btn" type="button" data-copy="'+esc(raw)+'">Copiar</button></div>';}
 function formatToday(){const d=new Date();return new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}).format(d)}
 function show(list,title,searchMode=false){
  $('listTitle').textContent=title;$('list').innerHTML='';
